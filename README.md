@@ -1,45 +1,98 @@
 [![Documentation](https://readthedocs.org/projects/ic-wd-mpnn/badge/?version=latest)](https://ic-wd-mpnn.readthedocs.io/en/latest/)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE.txt)
+
 # IC-wD-MPNN: Interface Conditioned Message Passing for Polymer Property Prediction
 
-IC-wD-MPNN is a motif-aware extension of the weighted directed message-passing neural network (wD-MPNN) for polymer property prediction. It builds on the polymer graph representation introduced by Aldeghi and Coley, incorporating explicit chemical motif information into the message-passing process.
+IC-wD-MPNN is a motif-aware extension of the weighted directed message-passing neural network (wD-MPNN) for polymer property prediction. It builds on the polymer graph representation introduced by Aldeghi and Coley and adds explicit chemical motif information to the message-passing process.
 
-The model retains an atom-level graph representation while introducing a motif representation layer that captures recurring chemical substructures. Motif information is incorporated at polymerization interfaces during message passing, providing an additional level of chemical context for learning polymer representations.
+The model keeps an atom-level graph and adds a motif representation layer that captures recurring chemical substructures. Motif information is injected at polymerization interfaces during message passing, giving the network additional chemical context when learning polymer representations.
+
+![IC-wD-MPNN workflow](docs/source/_static/images/IC-wD-MPNN_workflow.png)
+
+## Contents
+
+- [Model overview](#model-overview)
+- [Installation](#installation)
+- [Quick start](#quick-start)
+- [Polymer input format](#polymer-input-format)
+- [Usage](#usage)
+- [Repository structure](#repository-structure)
+- [Documentation](#documentation)
+- [Acknowledgements](#acknowledgements)
+- [Citation](#citation)
+- [License](#license)
 
 ## Model overview
 
 The main components of IC-wD-MPNN are:
 
-- **Polymer-aware graph representation:** Represents polymer inputs through atom-level graphs with fragment and transition weighting information.
-- **Motif assignment and pooling:** Identifies chemically meaningful substructures using a predefined SMARTS-based motif vocabulary and aggregates their learned representations.
-- **Interface enrichment:** Incorporates pooled motif information into atom representations at polymerization interfaces.
-- **Motif-aware message passing:** Allows motif-conditioned information to propagate through the atomic graph for downstream property prediction.
+- **Polymer-aware graph representation:** represents polymer inputs as atom-level graphs with fragment and transition weighting information.
+- **Motif assignment and pooling:** identifies chemically meaningful substructures using a SMARTS-based motif vocabulary (aromatic systems, alcohols, amides, amines, carbonyls, halogens, esters, ethers, nitriles, sulfur groups and a backbone category) and pools their learned representations.
+- **Interface enrichment:** conditions the representations of polymerization-interface atoms on the pooled motif information.
+- **Motif-aware message passing:** enriched interface representations initialise a second message-passing stage, so motif context propagates through the atomic graph before property prediction.
 
-Motifs act as auxiliary representations rather than nodes in a separate hierarchical graph. The underlying computation remains grounded in the original atom-level graph.
+Motifs are auxiliary representations, not nodes in a separate hierarchical graph. All computation stays on the original atom-level graph.
 
 ## Installation
 
-The repository includes a Conda environment specification targeting Python 3.10.
+The repository provides a Conda environment targeting Python 3.10:
 
 ```bash
+git clone https://github.com/varunajith/IC-wD-MPNN.git
+cd IC-wD-MPNN
 conda env create -f environment.yml
 conda activate ic-wd-mpnn
 ```
 
-The supplied environment provides a baseline CPU-compatible setup. GPU users may need to install a PyTorch build compatible with their CUDA driver and platform.
+The environment is a baseline CPU-compatible setup. For GPU training, install a PyTorch build that matches your CUDA driver (see [pytorch.org](https://pytorch.org/get-started/locally/)).
+
+## Quick start
+
+All scripts are run from the repository root.
+
+```bash
+# 1. Train on a CSV of polymer strings and target values
+python train.py \
+    --data_path data/train.csv \
+    --dataset_type regression \
+    --smiles_columns poly_chemprop_input \
+    --target_columns "EA vs SHE (eV)" \
+    --polymer \
+    --save_dir checkpoints/ea
+
+# 2. Predict on new polymers with the trained model
+python predict.py \
+    --test_path data/test.csv \
+    --smiles_columns poly_chemprop_input \
+    --checkpoint_dir checkpoints/ea \
+    --preds_path predictions/ea_preds.csv
+```
+
+## Polymer input format
+
+IC-wD-MPNN uses the polymer string representation from the original wD-MPNN. Each entry encodes the monomers, their relative abundances, and the possible polymerization connections with their transition weights:
+
+```
+[*:1]c1cc(F)c([*:2])cc1F.[*:3]c1c(O)cc(O)c([*:4])c1O|0.5|0.5|<1-3:0.5:0.5<1-4:0.5:0.5<2-3:0.5:0.5<2-4:0.5:0.5
+└──────────── monomer A ──────────┘ └────── monomer B ───────┘ └ fractions ┘ └──────── connection rules ────────┘
+```
+
+- **Monomers** are SMILES separated by `.`; attachment points are written as numbered wildcards (`[*:1]`, `[*:2]`, …).
+- **Fractions** (`|0.5|0.5|`) give the stoichiometric weight of each monomer, in order.
+- **Connection rules** (`<i-j:w_ij:w_ji`) state that attachment point `i` can bond to `j`, with the given edge weights in each direction.
+
+A training CSV has a header row, one column of polymer strings and one or more target columns, for example:
+
+```csv
+poly_chemprop_input,EA vs SHE (eV),IP vs SHE (eV)
+[*:1]c1cc(F)c([*:2])cc1F.[*:3]c1c(O)cc(O)c([*:4])c1O|0.5|0.5|<1-3:0.5:0.5<1-4:0.5:0.5<2-3:0.5:0.5<2-4:0.5:0.5,-3.406,1.808
+```
+
+For a full description of the syntax, including how to encode alternating, random and block copolymers, see the [wD-MPNN repository](https://github.com/coleygroup/polymer-chemprop) and the paper by Aldeghi and Coley.
 
 ## Usage
 
-All command-line scripts should be run from the repository root.
-
-### Polymer input format
-
-IC-wD-MPNN uses the polymer string representation introduced in the original wD-MPNN framework. This representation encodes monomer structures, their relative abundances and possible polymerization connections, together with associated transition weights.
-
-For a detailed explanation of the input syntax and worked examples, refer to the original [wD-MPNN repository](https://github.com/coleygroup/polymer-chemprop) and the paper by Aldeghi and Coley.
-
 ### Training
-
-Training requires a CSV file containing the polymer input representation and target property columns.
 
 ```bash
 python train.py \
@@ -50,11 +103,19 @@ python train.py \
     --save_dir /path/to/checkpoints
 ```
 
-For separate validation and test datasets, use `--separate_val_path` and `--separate_test_path`.
+The `--polymer` flag enables polymer-aware featurisation and is required for polymer strings. To supply your own validation and test sets instead of a random split, add `--separate_val_path` and `--separate_test_path`.
+
+### Cross-validation splits
+
+To reproduce fixed cross-validation folds from a precomputed k-fold pickle file:
+
+```bash
+python prepare-cv-splits.py -f /path/to/dataset.csv -k /path/to/kfolds.pkl
+```
+
+This writes `input_train_{k}.csv`, `input_val_{k}.csv` and `input_test_{k}.csv` for each fold `k` into the current directory. Each fold can then be trained with `--data_path input_train_{k}.csv --separate_val_path input_val_{k}.csv --separate_test_path input_test_{k}.csv`.
 
 ### Prediction
-
-Predictions can be generated from a trained checkpoint:
 
 ```bash
 python predict.py \
@@ -63,9 +124,11 @@ python predict.py \
     --preds_path /path/to/predictions.csv
 ```
 
+Use `--checkpoint_dir` instead of `--checkpoint_path` to ensemble all models found in a directory.
+
 ### Fingerprint extraction
 
-Learned representations can be extracted using:
+Extract learned polymer representations for downstream analysis:
 
 ```bash
 python fingerprint.py \
@@ -75,57 +138,103 @@ python fingerprint.py \
     --fingerprint_type MPN
 ```
 
-The supported fingerprint types are `MPN` and `last_FFN`.
+Supported fingerprint types are `MPN` (encoder output) and `last_FFN` (last hidden layer of the feed-forward network).
 
 ### Hyperparameter optimization
 
-The repository also provides a Hyperopt-based optimization workflow:
+Run a Hyperopt-based search over model hyperparameters:
 
 ```bash
-python hyperparameter_optimization.py --help
+python hyperparameter_optimization.py \
+    --data_path /path/to/train.csv \
+    --dataset_type regression \
+    --polymer \
+    --num_iters 20 \
+    --config_save_path /path/to/best_config.json
 ```
 
-For the complete list of arguments and available options, consult the command-line help:
+The saved configuration can be passed to training with `--config_path`.
+
+### Interpretation
+
+`interpret.py` identifies substructures responsible for a prediction using Monte Carlo Tree Search, inherited from Chemprop:
+
+```bash
+python interpret.py --data_path /path/to/data.csv --checkpoint_dir /path/to/checkpoints
+```
+
+### All options
+
+Every script documents its full argument list:
 
 ```bash
 python train.py --help
 python predict.py --help
 python fingerprint.py --help
 python hyperparameter_optimization.py --help
+python interpret.py --help
 ```
+
+## Repository structure
+
+```
+.
+├── train.py                        # Train a model
+├── predict.py                      # Predict with a trained model
+├── fingerprint.py                  # Extract learned representations
+├── hyperparameter_optimization.py  # Hyperopt search
+├── interpret.py                    # MCTS-based interpretation
+├── prepare-cv-splits.py            # Build CV fold CSVs from a k-fold pickle
+├── environment.yml                 # Conda environment
+├── chemprop/
+│   ├── args.py                     # Command-line arguments
+│   ├── rdkit.py                    # Polymer-aware molecule construction
+│   ├── features/
+│   │   ├── featurization.py        # Graph featurisation
+│   │   └── motif_vocabulary.py     # SMARTS motif vocabulary and assignment
+│   ├── models/
+│   │   ├── mpn.py                  # Motif-aware message-passing encoder
+│   │   ├── motif_representation.py # Motif pooling and interface enrichment
+│   │   └── model.py                # Full model (encoder + FFN)
+│   ├── data/                       # Datasets, scaling, splitting
+│   └── train/                      # Training, evaluation and prediction loops
+└── docs/                           # Sphinx documentation (Read the Docs)
+```
+
 ## Documentation
 
-Full documentation for IC-wD-MPNN is available on **[Read the Docs](https://ic-wd-mpnn.readthedocs.io/en/latest/)**.
+Full documentation is available on **[Read the Docs](https://ic-wd-mpnn.readthedocs.io/en/latest/)**. It covers installation, model architecture, motif representation, the polymer input format, training, prediction, fingerprints, hyperparameter optimization and the command-line reference. For a visual overview of the model architecture and information flow, see the [IC-wD-MPNN architecture schematic](https://ic-wd-mpnn.readthedocs.io/en/latest/architecture.html).
 
-The documentation covers installation, model architecture, motif representation, training and prediction workflows, and command-line usage. It is built using Sphinx and hosted on Read the Docs. For a visual overview of the model architecture and information flow, see the [IC-wD-MPNN architecture schematic](https://ic-wd-mpnn.readthedocs.io/en/latest/architecture.html).
+The sources are reStructuredText files in [`docs/source/`](docs/source/). To build locally:
 
-The documentation source files, written in reStructuredText (`.rst`), are maintained in the [`docs/source/`](docs/source/) directory of this repository. The Sphinx configuration and build instructions are also included in `docs/`, allowing the documentation to be built locally.
-
+```bash
+pip install sphinx
+cd docs
+make html   # output in docs/build/html
+```
 
 ## Acknowledgements
 
-IC-wD-MPNN builds upon the weighted directed message-passing neural network (wD-MPNN) implementation and polymer representation developed by Aldeghi and Coley.
+IC-wD-MPNN builds on the weighted directed message-passing neural network (wD-MPNN) implementation and polymer representation by Aldeghi and Coley, which in turn builds on [Chemprop](https://github.com/chemprop/chemprop).
 
 ## Citation
 
-If you use the original polymer wD-MPNN representation, please cite:
+If you use IC-wD-MPNN, please cite:
 
 ```bibtex
-@article{aldeghi2022graph,
-  title={A graph representation of molecular ensembles for polymer property prediction},
-  author={Aldeghi, Matteo and Coley, Connor W},
-  journal={Chemical Science},
-  volume={13},
-  number={35},
-  pages={10486--10498},
-  year={2022},
-  publisher={The Royal Society of Chemistry}
+@article{icwdmpnn,
+    title={IC-wD-MPNN: Interface Conditioned Message Passing for Polymer Property Prediction},
+    author={},
+    journal={},
+    year={},
+    volume={},
+    pages={},
+    doi={}
 }
 ```
 
-If you use IC-wD-MPNN, please also cite the associated IC-wD-MPNN publication when available.
-         publisher="",
-         doi="",
-         url=""
-}
-```
+Full citation details will be added on publication.
+
+## License
+
+This project is released under the [MIT License](LICENSE.txt).
