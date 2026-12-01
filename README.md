@@ -27,7 +27,7 @@ The model keeps an atom-level graph and adds a motif representation layer that c
 The main components of IC-wD-MPNN are:
 
 - **Polymer-aware graph representation:** represents polymer inputs as atom-level graphs with fragment and transition weighting information.
-- **Motif assignment and pooling:** identifies chemically meaningful substructures using a SMARTS-based motif vocabulary (aromatic systems, alcohols, amides, amines, carbonyls, halogens, esters, ethers, nitriles, sulfur groups and a backbone category) and pools their learned representations.
+- **Motif assignment and pooling:** assigns each atom to one motif from a fixed vocabulary of 112 ring scaffolds (Murcko scaffolds, matched largest first), then SMARTS-defined functional groups (esters, amides, ethers, nitriles, sulfones, etc.) and halogens, with remaining atoms grouped into backbone fragments. Learned atom representations are pooled per motif.
 - **Interface enrichment:** conditions the representations of polymerization-interface atoms on the pooled motif information.
 - **Motif-aware message passing:** enriched interface representations initialise a second message-passing stage, so motif context propagates through the atomic graph before property prediction.
 
@@ -191,7 +191,7 @@ python interpret.py --help
 │   ├── rdkit.py                    # Polymer-aware molecule construction
 │   ├── features/
 │   │   ├── featurization.py        # Graph featurisation
-│   │   └── motif_vocabulary.py     # SMARTS motif vocabulary and assignment
+│   │   └── motif_vocabulary.py     # Scaffold and functional-group motif vocabulary
 │   ├── models/
 │   │   ├── mpn.py                  # Motif-aware message-passing encoder
 │   │   ├── motif_representation.py # Motif pooling and interface enrichment

@@ -15,14 +15,17 @@ used to condition atom representations at polymerization interfaces.
 Vocabulary and assignment
 -------------------------
 
-The motif vocabulary and SMARTS-based assignment logic are implemented in
-:mod:`chemprop.features.motif_vocabulary`. The vocabulary includes
-chemically meaningful categories such as aromatic systems, alcohols,
-amides, amines, carbonyls, halogen-containing groups, esters, ethers,
-nitriles, sulfur-containing groups and a backbone category.
+The motif vocabulary is defined in :mod:`chemprop.features.motif_vocabulary`.
+Each atom is assigned to at most one motif, in the following order:
 
-Category-specific matching and prioritisation are used to handle
-overlapping SMARTS matches consistently.
+1. **Scaffolds:** a fixed set of 112 Murcko ring scaffolds, matched from
+   largest to smallest. A matched scaffold claims all of its atoms, and
+   smaller overlapping matches are rejected.
+2. **Functional groups:** 19 SMARTS patterns (e.g. esters, imides, amides,
+   amines, ethers, nitriles, nitro groups, sulfones, trifluoromethyl),
+   assigned only where all of the matched atoms are still unclaimed.
+3. **Halogens:** individual F, Cl, Br and I atoms.
+4. **Backbone:** remaining atoms, grouped into connected fragments.
 
 Pooling and interface enrichment
 --------------------------------
